@@ -748,14 +748,14 @@ const DocumentDetail = () => {
                       Review AI-created links and correct them without deleting either document.
                     </p>
                   </div>
-                  <button
+                  {!review?.mixed_shipment && <button
                     type="button"
                     onClick={() => openLinkEditor()}
                     className="inline-flex items-center gap-2 rounded-md bg-[var(--primary)] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--primary-hover)]"
                   >
                     <Link2 className="h-4 w-4" aria-hidden="true" />
                     Link invoice
-                  </button>
+                  </button>}
                 </div>
                 {linkedInvoices.length === 0 && (
                   <div className="rounded-md border border-dashed border-[var(--border)] p-5 text-center text-sm text-[var(--muted-foreground)]">
