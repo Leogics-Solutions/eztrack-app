@@ -217,10 +217,12 @@ const BatchUpload = () => {
       const projectId = selectedProjectId ? Number(selectedProjectId) : undefined;
 
       if (uploadMode === 'multipart') {
+        const uploadSelectionId = window.crypto.randomUUID();
         // For multipart mode, use batch upload first. Claims compilation must stay
         // as one batch because the backend creates one compiled invoice record.
         try {
           uploadResponse = await batchUploadInvoicesMultipart(selectedFiles, {
+            upload_selection_id: uploadSelectionId,
             auto_classify: autoClassify,
             remark: batchRemark || undefined,
             document_type: documentType,
@@ -241,13 +243,13 @@ const BatchUpload = () => {
             throw error;
           }
 
-          // If we get a 413 error or any error, fall back to sequential uploads
+          // Only retry individually when the server rejected the request as too large.
           const is413Error = error.status === 413 || 
                            error.message?.includes('413') || 
                            error.message?.toLowerCase().includes('payload too large') ||
                            error.message?.toLowerCase().includes('request entity too large');
           
-          if (is413Error || error.message) {
+          if (is413Error) {
             setProgressDetails(
               is413Error 
                 ? 'Batch upload too large, uploading files sequentially...'
@@ -264,6 +266,7 @@ const BatchUpload = () => {
               
               try {
                 const singleFileResponse = await uploadInvoiceMultipart(file, {
+                  upload_selection_id: uploadSelectionId,
                   auto_classify: autoClassify,
                   remark: batchRemark || undefined,
                   document_type: documentType,

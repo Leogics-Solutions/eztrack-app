@@ -1549,12 +1549,14 @@ export async function uploadInvoiceMultipart(
     compile_batch?: boolean;
     direction?: DocumentDirection;
     project_id?: number;
+    upload_selection_id?: string;
   }
 ): Promise<BatchUploadResponse> {
   const formData = new FormData();
   formData.append('file', file);
 
   const queryParams = new URLSearchParams();
+  if (options?.upload_selection_id) queryParams.set("upload_selection_id", options.upload_selection_id);
   if (options?.auto_classify !== undefined) {
     queryParams.append('auto_classify', String(options.auto_classify));
   }
@@ -1593,7 +1595,11 @@ export async function uploadInvoiceMultipart(
     throw new Error(error.message || error.error || 'Failed to upload invoice');
   }
 
-  return response.json();
+  const payload = await response.json();
+  if (payload.data?.job_id && !payload.data.jobs) {
+    payload.data = { ...payload.data, jobs: [payload.data], total_files: 1 };
+  }
+  return payload;
 }
 
 /**
@@ -1614,6 +1620,7 @@ export async function batchUploadInvoicesMultipart(
     compile_batch?: boolean;
     direction?: DocumentDirection;
     project_id?: number;
+    upload_selection_id?: string;
   }
 ): Promise<BatchUploadResponse> {
   const formData = new FormData();
@@ -1622,6 +1629,7 @@ export async function batchUploadInvoicesMultipart(
   });
 
   const queryParams = new URLSearchParams();
+  if (options?.upload_selection_id) queryParams.set("upload_selection_id", options.upload_selection_id);
   if (options?.auto_classify !== undefined) {
     queryParams.append('auto_classify', String(options.auto_classify));
   }
@@ -1693,12 +1701,8 @@ export async function batchUploadSupportingDocuments(
   files.forEach((file, index) => {
     formData.append('files', file);
     formData.append('document_types', fileMetadata[index].document_type);
-    if (fileMetadata[index].direction) {
-      formData.append('directions', fileMetadata[index].direction);
-    }
-    if (fileMetadata[index].invoice_number) {
-      formData.append('invoice_numbers', fileMetadata[index].invoice_number);
-    }
+    formData.append('directions', fileMetadata[index].direction || '');
+    formData.append('invoice_numbers', fileMetadata[index].invoice_number || '');
   });
 
   const queryParams = new URLSearchParams();
