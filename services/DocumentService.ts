@@ -129,6 +129,7 @@ export interface Document {
 }
 
 export interface ListDocumentsParams {
+  uploaded_today_myt?: boolean;
   page?: number;
   page_size?: number;
   search?: string;
@@ -201,6 +202,9 @@ export async function listDocuments(
   }
   if (params?.is_linked !== undefined) {
     queryParams.append('is_linked', params.is_linked.toString());
+  }
+  if (params?.uploaded_today_myt) {
+    queryParams.append('uploaded_today_myt', 'true');
   }
 
   const url = `${BASE_URL}/documents/records${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;

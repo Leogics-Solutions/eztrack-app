@@ -32,6 +32,7 @@ interface Pagination {
 type LinkedStatusFilter = '' | 'linked' | 'unlinked';
 
 type SupportingDocumentFilters = {
+  review: '' | 'today';
   start_date: string;
   end_date: string;
   search: string;
@@ -47,6 +48,7 @@ type SupportingDocumentFilters = {
 };
 
 const DEFAULT_FILTERS: SupportingDocumentFilters = {
+  review: '',
   start_date: '',
   end_date: '',
   search: '',
@@ -74,8 +76,10 @@ const filtersFromQuery = (
 ): SupportingDocumentFilters => {
   const direction = firstQueryValue(query.direction);
   const linkedStatus = firstQueryValue(query.linked_status);
+  const todayReview = firstQueryValue(query.review) === 'today';
 
   return {
+    review: todayReview ? 'today' : '',
     start_date: firstQueryValue(query.start_date),
     end_date: firstQueryValue(query.end_date),
     search: firstQueryValue(query.search),
@@ -87,9 +91,9 @@ const filtersFromQuery = (
     document_type_key: firstQueryValue(query.document_type_key),
     min_amount: firstQueryValue(query.min_amount),
     max_amount: firstQueryValue(query.max_amount),
-    upload_status: firstQueryValue(query.upload_status),
+    upload_status: todayReview ? 'ready' : firstQueryValue(query.upload_status),
     linked_status:
-      linkedStatus === 'linked' || linkedStatus === 'unlinked'
+      todayReview ? 'unlinked' : linkedStatus === 'linked' || linkedStatus === 'unlinked'
         ? linkedStatus
         : '',
     page: positiveInteger(firstQueryValue(query.page), DEFAULT_FILTERS.page),
@@ -297,6 +301,7 @@ const SupportingDocumentsListing = () => {
 
     try {
       const commonParams = {
+        uploaded_today_myt: filters.review === 'today',
         search: filters.search || undefined,
         direction: filters.direction || undefined,
         category: filters.category || undefined,
@@ -430,7 +435,8 @@ const SupportingDocumentsListing = () => {
   };
 
   const handleFilterChange = (key: string, value: string) => {
-    setFilters({ ...filters, [key]: value, page: 1 });
+    const review = key === 'linked_status' || key === 'upload_status' ? '' : filters.review;
+    setFilters({ ...filters, review, [key]: value, page: 1 });
   };
 
   const applyFilters = (e: React.FormEvent) => {
@@ -784,6 +790,21 @@ const SupportingDocumentsListing = () => {
             )}
           </div>
           <div className="flex gap-3 flex-wrap">
+            {protectedRemarks && (
+              <button
+                type="button"
+                aria-pressed={filters.review === 'today'}
+                onClick={() => {
+                  setSelectedDocuments(new Set());
+                  setFilters(filters.review === 'today' ? DEFAULT_FILTERS : {
+                    ...DEFAULT_FILTERS, review: 'today', linked_status: 'unlinked', upload_status: 'ready',
+                  });
+                }}
+                className="px-4 py-2 rounded-md border border-[var(--border)] aria-pressed:bg-[var(--primary)] aria-pressed:text-white"
+              >
+                Today's unlinked uploads
+              </button>
+            )}
             <button
               onClick={() => router.push('/documents/new')}
               className="px-4 py-2 bg-[var(--primary)] text-white rounded-md hover:bg-[var(--primary-hover)] transition-colors flex items-center hidden"
