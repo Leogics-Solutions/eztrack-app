@@ -4,7 +4,7 @@ import { AppLayout } from "@/components/layout";
 import { useLanguage } from "@/lib/i18n";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import {
   listDocuments,
   deleteDocument as deleteDocumentService,
@@ -12,6 +12,10 @@ import {
   type Document,
 } from "@/services";
 import { useOrganization } from "@/lib/OrganizationContext";
+import { useAuth } from "@/lib/auth";
+import { useToast } from "@/lib/toast";
+import { PARTY_REMARK_COLUMNS, type PartyRemarkOwner } from "@/services/InvoiceService";
+import { updateDocumentPartyRemark } from "@/services/DocumentService";
 
 interface Pagination {
   page: number;
@@ -128,10 +132,74 @@ const DOCUMENT_TYPE_OPTIONS = [
   { value: 'bank_statement', label: 'Bank Statement' },
 ];
 
+const REMARK_OWNERS = ['samudra', 'coey'] as const;
+
+function SupportingRemarkCell({
+  documentId, owner, value, canEdit, onSaved,
+}: {
+  documentId: number;
+  owner: PartyRemarkOwner;
+  value?: string | null;
+  canEdit: boolean;
+  onSaved: (value: string | null) => void;
+}) {
+  const { label } = PARTY_REMARK_COLUMNS[owner];
+  const { showToast } = useToast();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (draft === null || !canEdit || saving) return;
+    setSaving(true);
+    try {
+      onSaved(await updateDocumentPartyRemark(documentId, owner, draft));
+      setDraft(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update remark', { type: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <td className="min-w-44 px-4 py-3 align-top">
+      {canEdit && draft !== null ? (
+        <div className="space-y-2">
+          <textarea aria-label={label} rows={3} maxLength={10000} value={draft} disabled={saving}
+            onChange={(event) => setDraft(event.target.value)}
+            className="w-full rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm" />
+          <div className="flex gap-2 text-xs">
+            <button type="button" onClick={() => void save()} disabled={saving || draft.trim() === (value ?? '').trim()}
+              className="rounded bg-[var(--primary)] px-2 py-1 text-white disabled:opacity-50">
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button type="button" onClick={() => setDraft(null)} disabled={saving} className="px-2 py-1">
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start justify-between gap-2">
+          <span className="max-w-64 whitespace-pre-wrap break-words text-sm">{value || '–'}</span>
+          {canEdit && (
+            <button type="button" aria-label={`Edit ${label}`} title={`Edit ${label}`}
+              onClick={() => setDraft(value ?? '')}
+              className="shrink-0 rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)]">
+              <Pencil aria-hidden="true" className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
+    </td>
+  );
+}
+
 const SupportingDocumentsListing = () => {
   const router = useRouter();
   const { t } = useLanguage();
-  const { selectedOrganizationId } = useOrganization();
+  const { selectedOrganizationId, organizations } = useOrganization();
+  const { user } = useAuth();
+  const protectedRemarks = organizations.find(({ id }) => id === selectedOrganizationId)?.protected_invoice_remarks === true;
 
   // State
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -221,7 +289,7 @@ const SupportingDocumentsListing = () => {
         resizeObserver.disconnect();
       }
     };
-  }, [documents, filtersVisible]);
+  }, [documents, filtersVisible, protectedRemarks]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -766,6 +834,11 @@ const SupportingDocumentsListing = () => {
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Filename</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Status</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Linked Invoice</th>
+                {protectedRemarks && REMARK_OWNERS.map((owner) => (
+                  <th key={owner} className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">
+                    {PARTY_REMARK_COLUMNS[owner].label}
+                  </th>
+                ))}
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Duplicate</th>
                 {!needsHorizontalScroll && (
                   <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">{t.supportingDocuments.table.actions}</th>
@@ -855,6 +928,18 @@ const SupportingDocumentsListing = () => {
                       <span className="text-[var(--muted-foreground)]">-</span>
                     )}
                   </td>
+                  {protectedRemarks && REMARK_OWNERS.map((owner) => {
+                    const field = PARTY_REMARK_COLUMNS[owner].field;
+                    return (
+                      <SupportingRemarkCell key={owner} documentId={doc.id} owner={owner}
+                        value={doc[field]}
+                        canEdit={doc.organization_id === selectedOrganizationId && user?.remark_party === owner}
+                        onSaved={(value) => setDocuments((current) => current.map((item) =>
+                          item.id === doc.id ? { ...item, [field]: value } : item
+                        ))}
+                      />
+                    );
+                  })}
                   <td className="px-4 py-3">
                     {doc.is_duplicate && doc.duplicate_count ? (
                       <span

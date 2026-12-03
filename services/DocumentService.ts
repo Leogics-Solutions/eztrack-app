@@ -1,5 +1,6 @@
 import { BASE_URL } from './config';
 import { getScopedHeaders } from './apiHelpers';
+import type { PartyRemarkOwner } from './InvoiceService';
 
 // Document Types and Interfaces
 export interface DocumentTypeInfo {
@@ -94,6 +95,8 @@ export interface DocumentLink {
 
 export interface Document {
   id: number;
+  samudra_remarks?: string | null;
+  coey_remarks?: string | null;
   document_type: DocumentTypeInfo;
   reference_number: string;
   document_date: string;
@@ -351,6 +354,23 @@ export async function updateDocument(
   }
 
   return response.json();
+}
+
+export async function updateDocumentPartyRemark(
+  documentId: number,
+  owner: PartyRemarkOwner,
+  remarks: string
+): Promise<string | null> {
+  const response = await fetch(`${BASE_URL}/documents/records/${documentId}/remarks/${owner}`, {
+    method: 'PUT',
+    headers: getScopedHeaders(),
+    body: JSON.stringify({ remarks }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.success) {
+    throw new Error(result?.message || result?.detail || 'Failed to update remark');
+  }
+  return result.data.remarks;
 }
 
 export interface CreateDocumentLinkRequest {
