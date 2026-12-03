@@ -15,7 +15,7 @@ import {
   type StructuredFields,
   type UpdateDocumentRequest,
 } from "@/services";
-import { downloadReviewedPages } from '@/services/DocumentService';
+import { customsResolutionLabel, downloadReviewedPages } from '@/services/DocumentService';
 import { useToast } from "@/lib/toast";
 
 const DocumentDetail = () => {
@@ -399,10 +399,13 @@ const DocumentDetail = () => {
 
         {document.customs_review_enabled && (
           <section className="rounded-lg border border-[var(--border)] p-5 space-y-3">
-            <h2 className="text-lg font-semibold">{linkedInvoices.length ? 'Linked to invoice' : 'Invoice review needed'}</h2>
+            <h2 className="text-lg font-semibold">{linkedInvoices.length ? 'Linked to invoice' : (customsResolutionLabel(review?.resolution) ?? 'Invoice review needed')}</h2>
             {linkedInvoices.length > 0 && <p>{linkedInvoices.map(inv => inv.invoice_no || inv.id).join(', ')}</p>}
             {review?.note && <p><strong>Source review</strong> · {review.note}</p>}
             {!linkedInvoices.length && !review && <p>Compare the supplier and printed invoice reference with the purchase invoice.</p>}
+            {review?.evidence?.map(item => (
+              <a key={item.id} className="mr-4 inline-block text-sm text-[var(--primary)] underline" href={'/supporting-documents/' + item.id}>{item.label}</a>
+            ))}
             {review?.parts?.map((part, index) => (
               <button key={index} className="mr-4 text-sm text-[var(--primary)] underline"
                 onClick={() => downloadReviewedPages(document.id, index).catch(err => showToast(err.message, { type: 'error' }))}>

@@ -1,5 +1,6 @@
 'use client';
 
+import { customsResolutionLabel } from '@/services/DocumentService';
 import { AppLayout } from "@/components/layout";
 import { useLanguage } from "@/lib/i18n";
 import { useState, useRef, useEffect } from "react";
@@ -20,6 +21,7 @@ interface JobProgress {
   documentId: number | null;
   errorMessage: string | null;
   invoiceReviewNeeded?: boolean;
+  reviewResolution?: string;
 }
 
 interface ResultSummary {
@@ -184,6 +186,7 @@ const SupportingDocumentsBatchUpload = () => {
         status: 'SUCCESS' as const,
         documentId: item.document_id ?? null,
         invoiceReviewNeeded: item.invoice_review_needed,
+        reviewResolution: item.review_resolution,
         errorMessage: null,
       }));
 
@@ -567,7 +570,7 @@ const SupportingDocumentsBatchUpload = () => {
                         job.status === 'RUNNING' ? 'bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200' :
                         'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
                       }`}>
-                        {job.invoiceReviewNeeded === undefined ? job.status : job.invoiceReviewNeeded ? 'Invoice review needed' : 'Invoice linked'}
+                        {job.invoiceReviewNeeded === undefined ? job.status : job.invoiceReviewNeeded ? (customsResolutionLabel(job.reviewResolution) ?? 'Invoice review needed') : 'Invoice linked'}
                       </span>
                     </div>
                   ))}

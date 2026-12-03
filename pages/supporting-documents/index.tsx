@@ -1,5 +1,6 @@
 'use client';
 
+import { customsResolutionLabel } from '@/services/DocumentService';
 import { AppLayout } from "@/components/layout";
 import { useLanguage } from "@/lib/i18n";
 import { useState, useEffect, useRef } from "react";
@@ -946,7 +947,7 @@ const SupportingDocumentsListing = () => {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[var(--muted-foreground)]">-</span>
+                      <span className="text-[var(--muted-foreground)]">{customsResolutionLabel(doc.extracted_metadata?.customs_review?.resolution) ?? '-'}</span>
                     )}
                   </td>
                   {protectedRemarks && REMARK_OWNERS.map((owner) => {

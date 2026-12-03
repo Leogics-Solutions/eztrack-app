@@ -45,7 +45,7 @@ export interface StructuredFields {
 }
 
 export interface ExtractedMetadata {
-  customs_review?: { note: string; mixed_shipment?: boolean; related_ids?: number[]; parts?: { label: string; pages: number[] }[] };
+  customs_review?: { note: string; resolution?: string; evidence?: { id: number; label: string }[]; mixed_shipment?: boolean; related_ids?: number[]; parts?: { label: string; pages: number[] }[] };
   source_filename?: string;
   numbers_parsed?: string[];
   type_key?: string;
@@ -439,4 +439,9 @@ export async function downloadReviewedPages(documentId: number, partId: number):
   link.download = 'document-' + documentId + '-part-' + (partId + 1) + '.pdf';
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export function customsResolutionLabel(value?: string): string | undefined {
+  if (value === 'split_verified') return 'Shipments verified separately';
+  if (value === 'shipment_only') return 'Shipment verified · final invoice outstanding';
 }
