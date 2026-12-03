@@ -15,6 +15,7 @@ import {
   type StructuredFields,
   type UpdateDocumentRequest,
 } from "@/services";
+import { downloadReviewedPages } from '@/services/DocumentService';
 import { useToast } from "@/lib/toast";
 
 const DocumentDetail = () => {
@@ -130,20 +131,8 @@ const DocumentDetail = () => {
         payload.description = formData.description || undefined;
       }
       
-      // Check if this is a custom form (has structured_fields with exchange_rate)
       const structuredFields = document.structured_fields || document.extracted_metadata?.structured_fields;
-      const isCustomForm = structuredFields && 'exchange_rate' in structuredFields;
-
-      if (isCustomForm && formData.exchange_rate !== null) {
-        // For custom forms, update via extracted_metadata.structured_fields
-        payload.extracted_metadata = {
-          structured_fields: {
-            ...structuredFields,
-            exchange_rate: formData.exchange_rate,
-          },
-        };
-      } else if (formData.exchange_rate !== null && formData.exchange_rate !== (structuredFields?.exchange_rate || null)) {
-        // For other documents, update at top level
+      if (formData.exchange_rate !== null && formData.exchange_rate !== (structuredFields?.exchange_rate ?? null)) {
         payload.exchange_rate = formData.exchange_rate;
       }
 
@@ -351,6 +340,8 @@ const DocumentDetail = () => {
   const structuredFields = document.structured_fields || document.extracted_metadata?.structured_fields;
   const linkedInvoices = document.linked_invoices || [];
 
+  const review = document.extracted_metadata?.customs_review;
+  const history = document.upload_history;
   const formatAmount = (amount?: number | null, currency?: string | null) => {
     if (amount === null || amount === undefined) return '-';
 
@@ -405,6 +396,32 @@ const DocumentDetail = () => {
             )}
           </div>
         </div>
+
+        {document.customs_review_enabled && (
+          <section className="rounded-lg border border-[var(--border)] p-5 space-y-3">
+            <h2 className="text-lg font-semibold">{linkedInvoices.length ? 'Linked to invoice' : 'Invoice review needed'}</h2>
+            {linkedInvoices.length > 0 && <p>{linkedInvoices.map(inv => inv.invoice_no || inv.id).join(', ')}</p>}
+            {review?.note && <p><strong>Source review</strong> · {review.note}</p>}
+            {!linkedInvoices.length && !review && <p>Compare the supplier and printed invoice reference with the purchase invoice.</p>}
+            {review?.parts?.map((part, index) => (
+              <button key={index} className="mr-4 text-sm text-[var(--primary)] underline"
+                onClick={() => downloadReviewedPages(document.id, index).catch(err => showToast(err.message, { type: 'error' }))}>
+                Download {part.label}
+              </button>
+            ))}
+            {review?.related_ids?.filter(id => id !== document.id).map(id => (
+              <a key={id} className="mr-4 text-sm text-[var(--primary)] underline" href={'/supporting-documents/' + id}>Related declaration page #{id}</a>
+            ))}
+            {!review?.mixed_shipment && <a className="block text-sm text-[var(--primary)] underline" href="#invoice-links">Review invoice links</a>}
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">Upload history</summary>
+              {history?.received_at && <p>Received {new Date(history.received_at).toLocaleString()}</p>}
+              <p>{history?.file_count ? 'File ' + history.file_index + ' of ' + history.file_count + ' in this upload.' : 'Original upload grouping was not recorded.'}</p>
+              {!!history?.filenames?.length && <ul className="list-disc pl-5">{history.filenames.map((name, i) => <li key={i}>{name}</li>)}</ul>}
+              {!!history?.pages?.length && <ul>{history.pages.map((p, i) => <li key={i}>Page {p.page} · {p.page_type || p.status || p.model_type || 'Needs review'}</li>)}</ul>}
+            </details>
+          </section>
+        )}
 
         {/* Main Content - Two Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -718,6 +735,7 @@ const DocumentDetail = () => {
               </div>
             )}
 
+            <span id="invoice-links" />
             {/* Linked Invoices */}
             {(
               <div className="bg-white dark:bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)] p-6">

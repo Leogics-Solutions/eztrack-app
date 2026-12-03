@@ -45,6 +45,7 @@ export interface StructuredFields {
 }
 
 export interface ExtractedMetadata {
+  customs_review?: { note: string; mixed_shipment?: boolean; related_ids?: number[]; parts?: { label: string; pages: number[] }[] };
   source_filename?: string;
   numbers_parsed?: string[];
   type_key?: string;
@@ -111,6 +112,11 @@ export interface Document {
   filename?: string | null;
   description?: string | null;
   upload_status?: string;
+  customs_review_enabled?: boolean;
+  upload_history?: {
+    received_at?: string; file_index?: number; file_count?: number; filenames: string[];
+    pages: {page: number; page_type?: string; model_type?: string; status?: string}[];
+  };
   extracted_metadata?: ExtractedMetadata | null;
   structured_fields?: StructuredFields | null;
   raw_text?: string | null;
@@ -420,4 +426,17 @@ export async function deleteDocumentLink(linkId: number): Promise<void> {
     const error = await response.json().catch(() => ({ error: response.statusText }));
     throw new Error(error.message || error.detail || error.error || 'Failed to unlink document');
   }
+}
+
+export async function downloadReviewedPages(documentId: number, partId: number): Promise<void> {
+  const response = await fetch(BASE_URL + '/documents/records/' + documentId + '/review-pages/' + partId, {
+    headers: getScopedHeaders(),
+  });
+  if (!response.ok) throw new Error('Could not download the reviewed pages. Refresh the document and try again.');
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'document-' + documentId + '-part-' + (partId + 1) + '.pdf';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

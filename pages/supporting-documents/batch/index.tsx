@@ -19,6 +19,7 @@ interface JobProgress {
   status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED';
   documentId: number | null;
   errorMessage: string | null;
+  invoiceReviewNeeded?: boolean;
 }
 
 interface ResultSummary {
@@ -182,6 +183,7 @@ const SupportingDocumentsBatchUpload = () => {
         filename: item.filename,
         status: 'SUCCESS' as const,
         documentId: item.document_id ?? null,
+        invoiceReviewNeeded: item.invoice_review_needed,
         errorMessage: null,
       }));
 
@@ -555,14 +557,17 @@ const SupportingDocumentsBatchUpload = () => {
                       key={job.jobId}
                       className="flex items-center justify-between p-2 rounded border border-[var(--border)] text-xs"
                     >
-                      <span className="truncate flex-1">{job.filename}</span>
+                      {job.documentId && job.invoiceReviewNeeded !== undefined
+                        ? <a className="truncate flex-1 underline" href={'/supporting-documents/' + job.documentId}>{job.filename}</a>
+                        : <span className="truncate flex-1">{job.filename}</span>}
                       <span className={`ml-2 px-2 py-1 rounded ${
+                        job.invoiceReviewNeeded ? 'bg-amber-100 text-amber-900' :
                         job.status === 'SUCCESS' ? 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200' :
                         job.status === 'FAILED' ? 'bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200' :
                         job.status === 'RUNNING' ? 'bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200' :
                         'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
                       }`}>
-                        {job.status}
+                        {job.invoiceReviewNeeded === undefined ? job.status : job.invoiceReviewNeeded ? 'Invoice review needed' : 'Invoice linked'}
                       </span>
                     </div>
                   ))}
