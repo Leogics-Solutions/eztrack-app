@@ -105,6 +105,34 @@ interface Pagination {
 
 type DocumentsDirectionTab = 'all' | 'sales' | 'purchase';
 
+function initialFilters(initialDirectionTab: DocumentsDirectionTab) {
+  return {
+    start_date: '',
+    end_date: '',
+    search: '',
+    remark: '',
+    vendor_id: '',
+    project_id: '',
+    currency: '',
+    status: [] as string[],
+    direction_tab: initialDirectionTab,
+    min_amount: '',
+    max_amount: '',
+    missing_do: false,
+    missing_po: false,
+    missing_custom_form: false,
+    missing_bill_of_lading: false,
+    not_bank_reconciled: false,
+    requires_wht_review: false,
+    requires_sst_review: false,
+    requires_einvoice_review: false,
+    page: 1,
+    per_page: 20,
+    sort_by: 'id' as InvoiceSortField,
+    sort_order: 'desc' as SortOrder,
+  };
+}
+
 interface DocumentsListingProps {
   initialDirectionTab?: DocumentsDirectionTab;
   lockDirection?: boolean;
@@ -186,36 +214,39 @@ export const DocumentsListing = ({
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Filter state
-  const [filters, setFilters] = useState({
-    start_date: '',
-    end_date: '',
-    search: '',
-    remark: '',
-    vendor_id: '',
-    project_id: '',
-    currency: '',
-    status: [] as string[],
-    direction_tab: initialDirectionTab,
-    min_amount: '',
-    max_amount: '',
-    missing_do: false,
-    missing_po: false,
-    missing_custom_form: false,
-    missing_bill_of_lading: false,
-    not_bank_reconciled: false,
-    requires_wht_review: false,
-    requires_sst_review: false,
-    requires_einvoice_review: false,
-    page: 1,
-    per_page: 20,
-    sort_by: 'id' as InvoiceSortField,
-    sort_order: 'desc' as SortOrder,
-  });
+  const [filters, setFilters] = useState(() => initialFilters(initialDirectionTab));
+  const filterKey = user?.id && selectedOrganizationId
+    ? JSON.stringify(['invoice-list-v1', user.id, selectedOrganizationId, router.pathname])
+    : null;
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!filterKey) return;
+    const defaults = initialFilters(initialDirectionTab);
+    try {
+      const saved = sessionStorage.getItem(filterKey);
+      setFilters(saved ? { ...defaults, ...JSON.parse(saved) } : defaults);
+    } catch {
+      setFilters(defaults);
+    }
+    setRestoredKey(filterKey);
+  }, [filterKey, initialDirectionTab]);
+
+  useEffect(() => {
+    if (filterKey && restoredKey === filterKey) {
+      try {
+        sessionStorage.setItem(filterKey, JSON.stringify(filters));
+      } catch {
+        // Session storage can be disabled in the browser.
+      }
+    }
+  }, [filterKey, restoredKey, filters]);
+
+  useEffect(() => {
+    if (restoredKey !== filterKey || !user) return;
     loadData();
     loadBusinessCentralConnection();
-  }, [filters, selectedOrganizationId]);
+  }, [filters, selectedOrganizationId, filterKey, restoredKey, user]);
 
   useEffect(() => {
     loadProjects();
@@ -474,31 +505,7 @@ export const DocumentsListing = ({
   };
 
   const clearFilters = () => {
-    setFilters({
-      start_date: '',
-      end_date: '',
-      search: '',
-      remark: '',
-      vendor_id: '',
-      project_id: '',
-      currency: '',
-      status: [],
-      direction_tab: initialDirectionTab,
-      min_amount: '',
-      max_amount: '',
-      missing_do: false,
-      missing_po: false,
-      missing_custom_form: false,
-      missing_bill_of_lading: false,
-      not_bank_reconciled: false,
-      requires_wht_review: false,
-      requires_sst_review: false,
-      requires_einvoice_review: false,
-      page: 1,
-      per_page: 20,
-      sort_by: 'id' as InvoiceSortField,
-      sort_order: 'desc' as SortOrder,
-    });
+    setFilters(initialFilters(initialDirectionTab));
   };
 
   const startRemarkEdit = (invoice: Invoice, owner: PartyRemarkOwner | null) => {
