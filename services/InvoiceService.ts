@@ -126,6 +126,8 @@ export interface Invoice {
   missing_do?: boolean;
   missing_custom_form?: boolean;
   missing_bill_of_lading?: boolean;
+  custom_form_link_needs_review?: boolean;
+  bill_of_lading_link_needs_review?: boolean;
   is_bank_reconciled?: boolean;
   // Finance record / Malaysia compliance summary fields
   finance_record_id?: number | null;

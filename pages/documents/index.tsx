@@ -2354,10 +2354,10 @@ export const DocumentsListing = ({
                             <span
                               key="missing_custom_form"
                               className="inline-flex items-center gap-1.5 rounded-md border border-amber-700 bg-amber-400 px-2 py-1 text-xs font-bold text-amber-950 shadow-sm ring-1 ring-inset ring-amber-700/40 dark:border-amber-300 dark:bg-amber-400 dark:text-amber-950"
-                              title="A required Custom Form document is not linked"
+                              title={invoice.custom_form_link_needs_review ? "A customs form is linked. Check that its printed references cover this shipment." : "A required customs form is missing."}
                             >
                               <FileWarning className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              Missing Custom Form
+                              {invoice.custom_form_link_needs_review ? "Review Customs Link" : "Missing Custom Form"}
                             </span>
                           );
                         }
@@ -2366,10 +2366,10 @@ export const DocumentsListing = ({
                             <span
                               key="missing_bill_of_lading"
                               className="inline-flex items-center gap-1.5 rounded-md border border-orange-700 bg-orange-400 px-2 py-1 text-xs font-bold text-orange-950 shadow-sm ring-1 ring-inset ring-orange-700/40 dark:border-orange-300 dark:bg-orange-400 dark:text-orange-950"
-                              title="Missing linked bill of lading"
+                              title={invoice.bill_of_lading_link_needs_review ? "A bill of lading is linked. Check that its printed references cover this shipment." : "A required bill of lading is missing."}
                             >
                               <Ship className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              Missing Bill of Lading
+                              {invoice.bill_of_lading_link_needs_review ? "Review Bill of Lading Link" : "Missing Bill of Lading"}
                             </span>
                           );
                         }
