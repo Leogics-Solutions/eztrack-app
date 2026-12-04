@@ -850,7 +850,8 @@ const SupportingDocumentsListing = () => {
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">ID</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Document Type</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Reference Number</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Date</th>
+                <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Document Date</th>
+                {protectedRemarks && <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)] whitespace-nowrap">Created Date (MYT)</th>}
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Category</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Amount</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-[var(--foreground)]">Filename</th>
@@ -907,6 +908,13 @@ const SupportingDocumentsListing = () => {
                   <td className="px-4 py-3 text-sm">
                     {doc.document_date ? new Date(doc.document_date).toLocaleDateString() : '-'}
                   </td>
+                  {protectedRemarks && (
+                    <td className="px-4 py-3 text-sm whitespace-nowrap">
+                      {doc.created_at ? new Date(
+                        /(?:Z|[+-]\d{2}:\d{2})$/i.test(doc.created_at) ? doc.created_at : `${doc.created_at}Z`
+                      ).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '-'}
+                    </td>
+                  )}
                   <td className="px-4 py-3 text-sm">{doc.category || '-'}</td>
                   <td className="px-4 py-3 text-sm">
                     {doc.amount_total ? doc.amount_total.toFixed(2) : '-'}
