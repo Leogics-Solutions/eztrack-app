@@ -651,6 +651,12 @@ const SupportingDocumentsListing = () => {
                           {option.label}
                         </option>
                       ))}
+                      {protectedRemarks && (
+                        <>
+                          <option value="supplier_payment_advice">Supplier payment advice</option>
+                          <option value="supplier_statement_support">Supplier statement</option>
+                        </>
+                      )}
                     </select>
                   </div>
 
