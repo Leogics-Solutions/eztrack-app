@@ -117,7 +117,7 @@ export interface CaptureInboxResponse {
 }
 
 export type CaptureInboxStage = 'TO_REVIEW' | 'IN_PROGRESS' | 'COMPLETED';
-export type CaptureInboxView = 'ALL' | CaptureInboxStage;
+export type CaptureInboxView = 'ALL' | 'ACTIVE' | CaptureInboxStage;
 
 export interface CaptureWorkItem {
   order_summaries?: Array<{ issuer?: string | null; customer?: string | null; document_date?: string | null; set_count?: number | null; review_ids: number[];
@@ -371,6 +371,8 @@ export async function listCaptureWorkInbox(params: {
   includeIgnored?: boolean;
   paymentCategory?: string;
   paymentFlags?: string[];
+  internalOnly?: boolean;
+  refresh?: boolean;
   signal?: AbortSignal;
 } = {}): Promise<CaptureWorkInboxResponse> {
   const query = new URLSearchParams();
@@ -385,6 +387,8 @@ export async function listCaptureWorkInbox(params: {
   if (params.paymentFlags?.length) query.set('payment_flags', params.paymentFlags.join(','));
   if (params.paymentCategory && params.paymentCategory !== 'ALL') query.set('payment_category', params.paymentCategory);
   if (params.includeIgnored) query.set('include_ignored', 'true');
+  if (params.internalOnly) query.set('internal_only', 'true');
+  if (params.refresh) query.set('refresh', 'true');
 
   const response = await fetch(`${BASE_URL}/capture/inbox/work-items?${query.toString()}`, {
     headers: getScopedHeaders(),

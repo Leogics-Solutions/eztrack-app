@@ -6,6 +6,7 @@ import { CaptureShell } from '@/components/capture/CaptureShell';
 import { AutomationStatusBadge, resolveAutomationStatus } from '@/components/automation/AutomationStatus';
 import { useOrganization } from '@/lib/OrganizationContext';
 import {
+  isWorkstreamKey,
   normalizeWorkstreamKey,
   WORKSTREAM_BADGE_STYLES,
   WORKSTREAM_LABELS,
@@ -71,7 +72,7 @@ const WORKSTREAM_TABS = [
 const VIEW_TABS: Array<{
   value: CaptureInboxView;
   label: string;
-  countKey: 'all' | 'in_progress' | 'completed';
+  countKey: 'all' | 'in_progress' | 'completed' | 'active';
   icon: typeof Inbox;
 }> = [
   { value: 'ALL', label: 'All incoming', countKey: 'all', icon: Inbox },
@@ -119,17 +120,23 @@ export default function CaptureInboxPage() {
   const { selectedOrganizationId, isLoading: organizationLoading } = useOrganization();
   const [response, setResponse] = useState<CaptureWorkInboxResponse>(EMPTY_RESPONSE);
   const [loading, setLoading] = useState(true);
+  const [preferredWorkstream, setWorkstream, workstreamRestored] = useStickyWorkstream('smartdok.inbox.workstream');
+  const requestedWorkflow = router.query.workflow;
+  const workstream = isWorkstreamKey(requestedWorkflow) ? requestedWorkflow : preferredWorkstream;
+  const [orderRoute, setOrderRoute] = useState<'INTERNAL' | 'UNRESOLVED'>('INTERNAL');
+  const internalOnly = workstream === 'order_to_invoice' && orderRoute === 'INTERNAL';
   const listState = useListReturnState(selectedOrganizationId ? `smartdok.inbox.return.${selectedOrganizationId}` : null,
-    { view: 'ALL' as CaptureInboxView, sourceFilter: 'ALL', search: '', page: 1, pageSize: 30, includeIgnored: false, paymentCategory: 'ALL', paymentFlags: [] as string[], executionStatus: 'ALL' }, loading);
-  const { view, sourceFilter, search, page, pageSize, includeIgnored, paymentCategory, paymentFlags, executionStatus } = listState.value;
-  const setView = (value: CaptureInboxView) => listState.update('view', value);
+    { view: 'ALL' as CaptureInboxView, internalView: 'ACTIVE' as CaptureInboxView, sourceFilter: 'ALL', search: '', page: 1, internalPage: 1,
+      pageSize: 30, includeIgnored: false, paymentCategory: 'ALL', paymentFlags: [] as string[], executionStatus: 'ALL' }, loading);
+  const { sourceFilter, search, pageSize, includeIgnored, paymentCategory, paymentFlags, executionStatus } = listState.value;
+  const view = internalOnly ? listState.value.internalView : listState.value.view;
+  const page = internalOnly ? listState.value.internalPage : listState.value.page;
+  const setView = (value: CaptureInboxView) => listState.update(internalOnly ? 'internalView' : 'view', value);
   const setSourceFilter = (value: string) => listState.update('sourceFilter', value);
   const setSearch = (value: string) => listState.update('search', value);
-  const setPage = (value: number | ((old: number) => number)) => listState.update('page', value);
+  const setPage = (value: number | ((old: number) => number)) => listState.update(internalOnly ? 'internalPage' : 'page', value);
   const setPageSize = (value: number) => listState.update('pageSize', value);
   const setIncludeIgnored = (value: boolean) => listState.update('includeIgnored', value);
-  const [workstream, setWorkstream] = useStickyWorkstream('smartdok.inbox.workstream');
-  const [orderRoute, setOrderRoute] = useState<'INTERNAL' | 'UNRESOLVED'>('INTERNAL');
   const deferredSearch = useDebouncedValue(search.trim());
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
@@ -142,8 +149,8 @@ export default function CaptureInboxPage() {
   const [responseOrganization, setResponseOrganization] = useState<number | null>(null);
   const searchPending = search.trim() !== deferredSearch || responseSearch !== search.trim() || responseOrganization !== selectedOrganizationId;
 
-  const load = useCallback(async () => {
-    if (organizationLoading || !selectedOrganizationId || !listState.restored) return;
+  const load = useCallback(async (refresh = false) => {
+    if (!router.isReady || !workstreamRestored || organizationLoading || !selectedOrganizationId || !listState.restored) return;
     if (search.trim() !== deferredSearch) return;
     requestController.current?.abort();
     const controller = new AbortController();
@@ -153,16 +160,18 @@ export default function CaptureInboxPage() {
     setError(null);
     try {
       const next = await listCaptureWorkInbox({
-        view,
+        view: internalOnly && view === 'ACTIVE' && deferredSearch ? 'ALL' : view,
         page,
         pageSize,
         sourceType: sourceFilter,
         workflow: workstream,
         fulfilment: workstream === 'order_to_invoice' ? orderRoute : undefined,
         search: deferredSearch,
-        includeIgnored: (view === 'COMPLETED' && includeIgnored) || ['NOISE', 'PAYABLE', 'OTHERS'].includes(paymentCategory),
-        paymentCategory,
-        paymentFlags,
+        includeIgnored: (view === 'COMPLETED' && includeIgnored) || (!internalOnly && ['NOISE', 'PAYABLE', 'OTHERS'].includes(paymentCategory)),
+        paymentCategory: internalOnly ? undefined : paymentCategory,
+        paymentFlags: internalOnly ? undefined : paymentFlags,
+        internalOnly,
+        refresh: internalOnly && refresh,
         status: executionStatus,
         signal: controller.signal,
       });
@@ -177,7 +186,8 @@ export default function CaptureInboxPage() {
     } finally {
       if (requestId === requestSequence.current) setLoading(false);
     }
-  }, [search, deferredSearch, includeIgnored, paymentCategory, paymentFlags, executionStatus, page, pageSize, sourceFilter, view, workstream, orderRoute, organizationLoading, selectedOrganizationId, listState.restored]);
+  }, [router.isReady, workstreamRestored, internalOnly, search, deferredSearch, includeIgnored, paymentCategory, paymentFlags,
+    executionStatus, page, pageSize, sourceFilter, view, workstream, orderRoute, organizationLoading, selectedOrganizationId, listState.restored]);
 
   useEffect(() => {
     void load();
@@ -185,18 +195,13 @@ export default function CaptureInboxPage() {
   }, [load, selectedOrganizationId]);
 
   useEffect(() => {
-    if (!router.isReady || typeof router.query.workflow !== 'string') return;
-    const requested = router.query.workflow;
-    if (requested === 'order_to_invoice' || requested === 'payment_knock_off' || requested === 'other') {
-      setWorkstream(requested);
-      setPage(1);
-      setSelectedEventIds(new Set());
-    }
-  }, [router.isReady, router.query.workflow, setWorkstream]);
+    if (router.isReady && isWorkstreamKey(requestedWorkflow)) setWorkstream(requestedWorkflow);
+  }, [router.isReady, requestedWorkflow, setWorkstream]);
 
   const selectWorkstream = (value: typeof workstream) => {
     setWorkstream(value);
-    setPage(1);
+    listState.update('page', 1);
+    listState.update('internalPage', 1);
     setSelectedEventIds(new Set());
     const nextQuery = { ...router.query };
     if (value === 'ALL') delete nextQuery.workflow;
@@ -261,7 +266,7 @@ export default function CaptureInboxPage() {
     try {
       await updateCaptureEventsBulkDecision(eventIds, 'IGNORE', reason);
       setSelectedEventIds(new Set());
-      await load();
+      await load(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not ignore the selected messages.');
     } finally {
@@ -284,7 +289,7 @@ export default function CaptureInboxPage() {
         next.delete(eventId);
         return next;
       });
-      await load();
+      await load(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not update the item.');
     } finally {
@@ -340,7 +345,7 @@ export default function CaptureInboxPage() {
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">Keep purchase-order work separate from payment knock-off messages.</p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {WORKSTREAM_TABS.filter((tab) => tab.value !== 'other' || response.workflow_counts.other > 0 || workstream === 'other').map((tab) => {
+            {WORKSTREAM_TABS.filter((tab) => internalOnly || tab.value !== 'other' || response.workflow_counts.other > 0 || workstream === 'other').map((tab) => {
               const Icon = tab.icon;
               const active = workstream === tab.value;
               return (
@@ -353,7 +358,9 @@ export default function CaptureInboxPage() {
                   className={`flex items-center justify-between rounded-lg border px-3 py-3 text-left transition ${active ? 'border-cyan-500 bg-cyan-500/10 ring-1 ring-cyan-500/30' : 'border-[var(--border)] hover:bg-[var(--muted)]/50'}`}
                 >
                   <span className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4" />{WORKSTREAM_LABELS[tab.value]}</span>
-                  <span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-xs font-bold">{response.workflow_counts[tab.countKey]}</span>
+                  {(!internalOnly || active) && (
+                    <span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-xs font-bold">{response.workflow_counts[tab.countKey]}</span>
+                  )}
                 </button>
               );
             })}
@@ -361,7 +368,10 @@ export default function CaptureInboxPage() {
         </section>
 
         <div className="grid gap-3 md:grid-cols-3">
-          {VIEW_TABS.map((tab) => {
+          {(internalOnly ? [
+            { value: 'ACTIVE' as const, label: 'Open orders', countKey: 'active' as const, icon: Inbox },
+            ...VIEW_TABS.map(tab => tab.value === 'COMPLETED' ? { ...tab, label: 'Completed archive' } : tab),
+          ] : VIEW_TABS).map((tab) => {
             const Icon = tab.icon;
             const active = view === tab.value;
             return (
@@ -385,7 +395,9 @@ export default function CaptureInboxPage() {
                   </span>
                   <span className="font-medium">{tab.label}</span>
                 </span>
-                <span className="text-2xl font-bold">{response.counts[tab.countKey]}</span>
+                <span className="text-2xl font-bold">
+                  {tab.countKey === 'active' ? response.counts.all - response.counts.completed : response.counts[tab.countKey]}
+                </span>
               </button>
             );
           })}
@@ -445,7 +457,7 @@ export default function CaptureInboxPage() {
             </select>
             <button
               type="button"
-              onClick={() => void load()}
+              onClick={() => void load(true)}
               disabled={loading}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--muted)] disabled:opacity-50"
             >
@@ -589,7 +601,7 @@ export default function CaptureInboxPage() {
                                   try {
                                     if (review.recovery_kind === 'DELIVERY') await retryRunDelivery(review.run_id);
                                     else await reanalyzeRun(review.run_id);
-                                    await load();
+                                    await load(true);
                                   } catch (cause) { setError(cause instanceof Error ? cause.message : 'Retry failed. Open Review for details.'); }
                                   finally { setRetryingRunId(null); }
                                 }}>
