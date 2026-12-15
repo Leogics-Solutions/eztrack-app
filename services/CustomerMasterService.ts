@@ -2,6 +2,7 @@ import { BASE_URL } from './config';
 import { getScopedHeaders } from './apiHelpers';
 
 export interface CustomerForm {
+  old_brn?: string; msic?: string; sales_tax_no?: string; service_tax_no?: string;
   company_name: string; registration_no: string; branch_name: string; address_lines: string[];
   country: string; postcode: string; city: string; state: string; attention: string;
   phone: string; mobile: string; email: string; agent: string; tin: string;
@@ -25,6 +26,7 @@ export interface CustomerDetailsImport {
   identity_review?: CustomerIdentityReview | null; sql_save_called: false;
 }
 export interface CustomerContext {
+  source_sst?: string;
   companies: { connection_id: number; name: string }[]; connection_id: number | null;
   order_connection_id: number | null; prefill: CustomerForm; last_change?: CustomerChange;
   can_resume_order: boolean;

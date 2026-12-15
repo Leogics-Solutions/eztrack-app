@@ -8,15 +8,18 @@ import { customerFormatWarnings, mergeCustomerDetails } from '@/utils/customerDe
 
 const fields: { key: Exclude<keyof CustomerForm, 'address_lines'>; label: string; max: number }[] = [
   { key: 'company_name', label: 'Company name', max: 100 }, { key: 'registration_no', label: 'Reg. No (New)', max: 20 },
+  { key:'old_brn', label:'Old BRN', max:40 }, { key:'msic', label:'MSIC (5 digits)', max:5 },
+  { key:'sales_tax_no', label:'Sales tax number', max:40 }, { key:'service_tax_no', label:'Service tax number', max:40 },
   { key: 'branch_name', label: 'Branch name', max: 100 }, { key: 'country', label: 'Country code (MY = Malaysia)', max: 2 },
   { key: 'postcode', label: 'PostCode', max: 10 }, { key: 'city', label: 'City', max: 50 }, { key: 'state', label: 'State', max: 50 },
   { key: 'attention', label: 'Attention (optional)', max: 100 }, { key: 'phone', label: 'Phone (optional)', max: 30 }, { key: 'mobile', label: 'Mobile (optional)', max: 30 },
-  { key: 'email', label: 'Email (optional)', max: 100 }, { key: 'agent', label: 'Agent', max: 20 }, { key: 'tin', label: 'TIN (optional)', max: 14 },
+  { key: 'email', label: 'Billing email for e-invoices (optional)', max: 100 }, { key: 'agent', label: 'Agent', max: 20 }, { key: 'tin', label: 'TIN (optional)', max: 14 },
 ];
 const input = 'mt-1 w-full rounded border border-[var(--border)] bg-[var(--card)] p-2';
 const button = 'rounded border border-[var(--border)] px-4 py-2 disabled:opacity-50';
 function clean(form: CustomerForm): CustomerForm {
-  return { ...form, country: ['MALAYSIA', 'MY'].includes(form.country.toUpperCase()) ? 'MY' : form.country,
+  const values = Object.fromEntries(fields.filter(f => form[f.key] !== undefined).map(f => [f.key, form[f.key]])) as unknown as CustomerForm;
+  return { ...values, country: ['MALAYSIA', 'MY'].includes(form.country.toUpperCase()) ? 'MY' : form.country,
     address_lines: [...form.address_lines] };
 }
 function Readback({ value }: { value: SavedCustomer }) {
@@ -97,6 +100,9 @@ export default function CustomerMaintenance() {
   }
   async function check() {
     if (!form || !context?.connection_id) return; setBusy(true); setError(''); setConfirmed(false); setResult(undefined);
+    if (operation === 'CREATE' && context.source_sst && !form.sales_tax_no && !form.service_tax_no) {
+      setError('Select Sales tax or Service tax for the SST number supplied on the PO.'); setBusy(false); return;
+    }
     try { setPreview(await previewCustomer(runId, context.connection_id, operation, code, form)); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -160,9 +166,16 @@ export default function CustomerMaintenance() {
       <h2 className="text-lg font-bold">{operation === 'UPDATE' ? `Edit existing customer ${code}` : 'Create a new customer'}</h2>
       <p className="text-sm">{operation === 'CREATE' ? 'New defaults: next 300-series company-initial code · Control A/C 300-000 · 30 Days · E-Invoice. Other SQL defaults are retained.' : 'Other customer settings and delivery branches are retained.'}</p>
       {form && <div className="grid gap-4 sm:grid-cols-2">
-        {fields.map(f => <label key={f.key}>{f.label}{!['tin', 'attention', 'phone', 'mobile', 'email'].includes(f.key) ? ' *' : ''}
-          <input className={input} required={!['tin', 'attention', 'phone', 'mobile', 'email'].includes(f.key)} maxLength={f.max} type={f.key === 'email' ? 'email' : 'text'}
-            list={f.key === 'agent' ? 'customer-agents' : undefined} value={form[f.key]} onChange={e => edit(f.key, e.target.value)} />
+        {operation === 'CREATE' && context?.source_sst && <div className="col-span-full rounded border p-3">
+          SST from PO · {context.source_sst}. Select its SQL destination before preview.
+          {(['sales_tax_no','service_tax_no'] as const).map(k => <button type="button" key={k} disabled={busy || uncertain}
+            className="ml-3 underline" onClick={() => { if (!form) return; const other=k==='sales_tax_no'?'service_tax_no':'sales_tax_no';
+              setForm({...form,[other]:form[other]===context.source_sst?'':form[other],[k]:context.source_sst});setPreview(undefined);setConfirmed(false);
+            }}>{k==='sales_tax_no'?'Sales tax':'Service tax'}</button>)}
+        </div>}
+        {fields.map(f => <label key={f.key}>{f.label}{!['old_brn','msic','sales_tax_no','service_tax_no','tin', 'attention', 'phone', 'mobile', 'email'].includes(f.key) ? ' *' : ''}
+          <input className={input} required={!['old_brn','msic','sales_tax_no','service_tax_no','tin', 'attention', 'phone', 'mobile', 'email'].includes(f.key)} maxLength={f.max} type={f.key === 'email' ? 'email' : 'text'}
+            list={f.key === 'agent' ? 'customer-agents' : undefined} value={form[f.key] ?? ''} onChange={e => edit(f.key, e.target.value)} />
         </label>)}
         <datalist id="customer-agents">{context?.native?.agents.map(a => <option key={a.CODE} value={a.CODE}>{a.DESCRIPTION}</option>)}</datalist>
         {form.address_lines.map((line, i) => <label key={i}>Address {i + 1}{i === 0 ? ' *' : ''}<input className={input} maxLength={60} required={i === 0} value={line} onChange={e => edit('address_lines', form.address_lines.map((x, n) => n === i ? e.target.value : x))} /></label>)}

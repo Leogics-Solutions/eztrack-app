@@ -1885,6 +1885,14 @@ function AutomationRunReviewSession({ reviewMode = false }: { reviewMode?: boole
 
 
 
+          {isOrderWorkflow && !isOutsourced && (
+            <section className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-5">
+              <h2 className="font-semibold">SQL Account customer</h2>
+              <p className="mt-1 text-sm">Find an existing customer or create one from the PO. Check registration, four separate address fields and contacts, then preview and confirm before saving in the selected company’s SQL. Save any Review corrections before opening customer maintenance.</p>
+              {Array.isArray((data as any)?.customer_profile_notices) && (data as any).customer_profile_notices.map((note: string) => <p className="text-amber-700" key={note}>{note}</p>)}
+              <Link href={`/agents/runs/${runId}/customer`} className="mt-3 inline-block rounded border border-violet-500 px-4 py-2">Find / create / edit SQL customer</Link>
+            </section>
+          )}
           <section className="bg-white dark:bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)] overflow-hidden">
 
             <div className="p-4 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
@@ -2110,13 +2118,6 @@ function AutomationRunReviewSession({ reviewMode = false }: { reviewMode?: boole
 
 
 
-          {isOrderWorkflow && !isOutsourced && (
-            <section className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-5">
-              <h2 className="font-semibold">SQL Account customer</h2>
-              <p className="mt-1 text-sm">Find an existing customer or create one from the PO. Check registration, four separate address fields and contacts, then preview and confirm before saving in the selected company’s SQL. Save any Review corrections before opening customer maintenance.</p>
-              <Link href={`/agents/runs/${runId}/customer`} className="mt-3 inline-block rounded border border-violet-500 px-4 py-2">Find / create / edit SQL customer</Link>
-            </section>
-          )}
           {canReview && isOrderWorkflow && !isOutsourced && ['PENDING_REVIEW', 'DRAFT_GENERATED'].includes(status) && stockChoices.length > 0 && (
 
             <SqlItemResolution key={`${runId}:${JSON.stringify(stockChoices)}`} items={stockChoices} busy={busy}
