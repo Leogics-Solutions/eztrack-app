@@ -70,6 +70,7 @@ interface Invoice extends ApiInvoice {
   duplicate_group_id?: string | null;
   duplicate_count?: number | null;
   // Status tracking fields
+  needs_document_review?: boolean;
   missing_do?: boolean;
   missing_po?: boolean;
   missing_custom_form?: boolean;
@@ -118,6 +119,7 @@ function initialFilters(initialDirectionTab: DocumentsDirectionTab) {
     direction_tab: initialDirectionTab,
     min_amount: '',
     max_amount: '',
+    needs_document_review: false,
     missing_do: false,
     missing_po: false,
     missing_custom_form: false,
@@ -379,6 +381,7 @@ export const DocumentsListing = ({
         tag: filters.remark || undefined,
         start_date: filters.start_date || undefined,
         end_date: filters.end_date || undefined,
+        needs_document_review: (protectedRemarks && filters.needs_document_review) || undefined,
         missing_do: filters.missing_do || undefined,
         missing_po: filters.missing_po || undefined,
         missing_custom_form: filters.missing_custom_form || undefined,
@@ -1754,8 +1757,16 @@ export const DocumentsListing = ({
                             onChange={(e) => handleFilterChange('missing_bill_of_lading', e.target.checked)}
                             className="rounded border-[var(--border)] text-[var(--primary)] focus:ring-[var(--primary)]"
                           />
-                          <span className="text-sm">Missing Bill of Lading</span>
+                          <span className="text-sm">{protectedRemarks ? 'Missing transport document' : 'Missing Bill of Lading'}</span>
                         </label>
+                        {protectedRemarks && (
+                          <label className="flex items-center space-x-2">
+                            <input type="checkbox" checked={!!filters.needs_document_review}
+                              onChange={e => handleFilterChange('needs_document_review', e.target.checked)}
+                              className="rounded border-[var(--border)] text-[var(--primary)]" />
+                            <span className="text-sm">Document links needing review</span>
+                          </label>
+                        )}
                         <label className="flex items-center space-x-2">
                           <input
                             type="checkbox"
@@ -2325,7 +2336,48 @@ export const DocumentsListing = ({
                         
                         // Show status check indicators
                         const statusChecks = [];
-                        if (invoice.missing_do) {
+                        if (invoice.support_checks) {
+                          const labels: Record<string, string> = {
+                            delivery_order: 'DO', purchase_order: 'PO', custom_form: 'Customs',
+                            bill_of_lading: 'Bill of lading', air_waybill: 'Air waybill',
+                          };
+                          const names = { missing: 'Missing', review: 'Needs review', verified: 'Verified', not_applicable: 'Not applicable' };
+                          const colors = {
+                            missing: 'bg-red-100 text-red-900', review: 'bg-amber-100 text-amber-950',
+                            verified: 'bg-emerald-100 text-emerald-900', not_applicable: 'bg-slate-100 text-slate-700',
+                          };
+                          const rows = Object.entries(invoice.support_checks);
+                          const pending = rows.filter(([, c]) => c.state === 'missing' || c.state === 'review');
+                          const title = (key: string, type?: string | null) =>
+                            key === 'bill_of_lading' && !type ? 'Transport' : labels[type || key] || key;
+                          statusChecks.push(
+                            <details key="evidence" onClick={event => event.stopPropagation()} className="text-xs text-[var(--foreground)]">
+                              <summary className="list-none cursor-pointer flex flex-col items-start gap-1 rounded focus-visible:outline-2">
+                                {pending.map(([key, c]) => (
+                                  <span key={key} title={c.reason} className={'rounded px-2 py-1 font-semibold whitespace-nowrap ' + colors[c.state]}>
+                                    {c.state === 'missing' ? 'Missing ' : 'Review '}{title(key, c.type)}
+                                  </span>
+                                ))}
+                                <span className="inline-flex items-center gap-1 py-0.5 text-[var(--primary)] font-medium">
+                                  Document checks <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                                </span>
+                              </summary>
+                              <ul className="w-64 mt-1 rounded-md border border-[var(--border)] divide-y divide-[var(--border)] whitespace-normal">
+                                {rows.map(([key, c]) => (
+                                  <li key={key} className="p-2 leading-5">
+                                    <div className="flex flex-wrap items-center justify-between gap-1 font-medium">
+                                      {title(key, c.type)}
+                                      <span className={'rounded px-1.5 ' + colors[c.state]}>{names[c.state]}</span>
+                                    </div>
+                                    <p className="mt-1">{c.reason}</p>
+                                    {c.documents.length > 0 && <p className="font-medium">{c.documents.map(id => '#' + id).join(', ')}</p>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          );
+                        }
+                        if (!invoice.support_checks && invoice.missing_do) {
                           statusChecks.push(
                             <span
                               key="missing_do"
@@ -2337,7 +2389,7 @@ export const DocumentsListing = ({
                             </span>
                           );
                         }
-                        if (invoice.missing_po) {
+                        if (!invoice.support_checks && invoice.missing_po) {
                           statusChecks.push(
                             <span
                               key="missing_po"
@@ -2349,7 +2401,7 @@ export const DocumentsListing = ({
                             </span>
                           );
                         }
-                        if (invoice.missing_custom_form) {
+                        if (!invoice.support_checks && invoice.missing_custom_form) {
                           statusChecks.push(
                             <span
                               key="missing_custom_form"
@@ -2361,7 +2413,7 @@ export const DocumentsListing = ({
                             </span>
                           );
                         }
-                        if (invoice.missing_bill_of_lading) {
+                        if (!invoice.support_checks && invoice.missing_bill_of_lading) {
                           statusChecks.push(
                             <span
                               key="missing_bill_of_lading"
@@ -2387,7 +2439,12 @@ export const DocumentsListing = ({
                         }
 
                         // If there are status checks, show them and skip showing Draft status
-                        if (hasStatusChecks) {
+                        if (invoice.support_checks && !hasStatusChecks) {
+                          const current = invoice.is_duplicate ? 'Duplicate' : invoice.bank_recon_status === 'reconciled'
+                            ? 'Reconciled' : String(invoice.status || 'draft').toLowerCase();
+                          statusChecks.push(<span key="current" className="text-xs font-medium capitalize">{current}</span>);
+                        }
+                        if (hasStatusChecks || invoice.support_checks) {
                           return statusChecks;
                         }
 

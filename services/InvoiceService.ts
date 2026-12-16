@@ -126,6 +126,12 @@ export interface Invoice {
   missing_do?: boolean;
   missing_custom_form?: boolean;
   missing_bill_of_lading?: boolean;
+  support_checks?: Record<string, {
+    state: 'verified' | 'review' | 'missing' | 'not_applicable';
+    reason: string;
+    documents: number[];
+    type?: string | null;
+  }> | null;
   custom_form_link_needs_review?: boolean;
   bill_of_lading_link_needs_review?: boolean;
   is_bank_reconciled?: boolean;
@@ -257,6 +263,7 @@ export interface ListInvoicesParams {
   missing_do?: boolean;
   missing_po?: boolean;
   missing_custom_form?: boolean;
+  needs_document_review?: boolean;
   missing_bill_of_lading?: boolean;
   not_bank_reconciled?: boolean;
   // Compliance-review filters (mirror the requires_*_review response flags)
@@ -1093,6 +1100,7 @@ export async function listInvoices(
   if (params?.missing_custom_form !== undefined) {
     queryParams.append('missing_custom_form', params.missing_custom_form.toString());
   }
+  if (params?.needs_document_review) queryParams.append('needs_document_review', 'true');
   if (params?.missing_bill_of_lading !== undefined) {
     queryParams.append('missing_bill_of_lading', params.missing_bill_of_lading.toString());
   }
