@@ -844,6 +844,12 @@ function AutomationRunReviewSession({ reviewMode = false }: { reviewMode?: boole
 
 
 
+  const prior = (data?.ai_order_decision as {decision?: {reference_action?: {action?: string; document_no?: string; purpose?: string; price_policy?: string}}} | undefined)?.decision?.reference_action;
+  const historyStatus = (data?.reference_invoice_reuse as {status?: string} | undefined)?.status;
+  const canUseWorkbook = prior?.action === 'LOOKUP_INVOICE' && !prior.document_no && prior.price_policy !== 'KEEP_PREVIOUS'
+    && prior.purpose === 'LOOKUP_ONLY' && historyStatus !== 'APPLIED'
+    && String((data?.source as {parser?: string} | undefined)?.parser || '').startsWith('excel');
+
   const buildCorrected = (): AgentRunData => ({
 
     ...(data || {}),
@@ -2186,6 +2192,17 @@ function AutomationRunReviewSession({ reviewMode = false }: { reviewMode?: boole
 
             </div>
 
+          )}
+
+          {isOrderWorkflow && !isOutsourced && canReview && !approvalRecorded && !sqlDocumentsCreated && run.status === 'PENDING_REVIEW' && (
+            canUseWorkbook ? <section className="my-3 rounded border border-amber-400 p-3 text-sm">
+              <strong>Previous invoice lookup</strong>
+              <p>If the earlier invoice was only a formatting example, keep the saved workbook rows and prices. Save any edits first. This action reloads the review without submitting to SQL.</p>
+              <button type="button" className="mt-2 rounded border px-3 py-2 font-medium" disabled={busy || !run.updated_at}
+                onClick={() => act(() => reviewRun(runId, {use_current_workbook_only: true, reference_revision: run.updated_at}), 'Checking saved workbook lines…')}>
+                Cancel lookup and use saved workbook
+              </button>
+            </section> : historyStatus === 'SOURCE_SELECTED' && <p className="my-2 text-sm">Using current workbook lines and prices. Previous invoice lookup is optional.</p>
           )}
 
           {isOrderWorkflow && <OrderBatchActions

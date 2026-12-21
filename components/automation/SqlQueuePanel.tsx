@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getSqlQueue, type SqlQueueSnapshot, type SqlQueueItem } from '@/services/AgentsService';
+import { getSqlRequestLog, getSqlQueue, type SqlQueueSnapshot, type SqlQueueItem } from '@/services/AgentsService';
 import { sqlQueueType, sqlQueueState, sqlQueueTime, sqlQueueStage } from '@/utils/sqlQueueView';
 
 export function SqlQueuePanel({runId}: {runId: number}) {
@@ -25,9 +25,24 @@ export function SqlQueuePanel({runId}: {runId: number}) {
     void poll();
     return ()=>{stopped=true;controller.abort();clearTimeout(timer);};
   },[open,offset,refresh,runId]);
+  const [reasons,setReasons]=useState<Record<string,string>>({});
+  const failedIds = open ? snapshot?.recent.filter(i=>!i.restricted && i.id && i.state==='FAILED' && i.job_type==='order_batch').map(i=>i.id).join(',') : '';
+  useEffect(()=>{
+    setReasons({});
+    if(!failedIds) return;
+    const controller=new AbortController();
+    const wanted=new Set(failedIds.split(','));
+    getSqlRequestLog({state:'FAILED',job_type:'order_batch'},0,controller.signal).then(log=>{
+      if(controller.signal.aborted) return;
+      const result:Record<string,string>={};
+      for(const row of log.items) if(wanted.has(row.id) && !row.restricted && row.error_message) result[row.id]=row.error_message;
+      setReasons(result);
+    }).catch(()=>{ /* Queue entries and review links remain available during a log outage. */ });
+    return ()=>controller.abort();
+  },[failedIds,refresh,runId]);
   function rows(items: SqlQueueItem[]) {
     return items.map((item,index)=><tr key={item.id || `restricted-${index}`} className={item.review_ids?.includes(runId)?'bg-cyan-100/70 dark:bg-cyan-900/40':''}>
-      <td className="p-2 align-top"><b>{item.queue_position ?? '—'}</b><p>{sqlQueueState(item.state)}</p>{item.stage && <p className="mt-1 text-xs">{sqlQueueStage(item.stage)}</p>}</td>
+      <td className="p-2 align-top"><b>{item.queue_position ?? '—'}</b><p>{sqlQueueState(item.state)}</p>{item.stage && <p className="mt-1 text-xs">{sqlQueueStage(item.stage)}</p>}{!item.restricted && item.id && item.state==='FAILED' && reasons[item.id] && <p className="mt-1 max-w-72 break-words text-xs text-red-600">{reasons[item.id]}</p>}</td>
       <td className="p-2 align-top">{sqlQueueType(item)}{(item.set_count || 0)>1 && <p className="text-xs">{item.set_count} sets / 份</p>}</td>
       <td className="p-2 align-top">{item.restricted?'Private / 隐私':item.review_ids?.length?<div className="flex max-w-64 flex-wrap gap-2">{item.review_ids.map(id=><Link key={id} href={`/review/${id}`} className="underline">#{id}{id===item.current_review_id?' ▶':''}{id===runId?' (this Review)':''}</Link>)}</div>:'Review unavailable'}{item.company && <p className="mt-1 text-xs">{item.company}</p>}{item.customer && <p className="text-xs">→ {item.customer}</p>}</td>
       <td className="p-2 align-top">{item.restricted?'—':<>{item.automatic && <p className="font-medium">Automatic / 自动任务</p>}{item.submitted_by || 'Unknown'}</>}</td>
