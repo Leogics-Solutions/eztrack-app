@@ -4,6 +4,7 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { MobileAppLayout } from './MobileAppLayout';
+import { WeChatHealthBanner } from './WeChatHealthBanner';
 import { SqlHealthBanner } from './SqlHealthBanner';
 import { useState, useEffect } from 'react';
 
@@ -52,6 +53,7 @@ export function AppLayout({ children, pageName, hideChrome = false }: AppLayoutP
   if (hideChrome) {
     return (
       <div className="fixed inset-0 flex min-h-0 flex-col overflow-hidden" style={{ background: '#F5F7F7' }}>
+        <WeChatHealthBanner />
         <SqlHealthBanner />
         {children}
       </div>
@@ -77,6 +79,7 @@ export function AppLayout({ children, pageName, hideChrome = false }: AppLayoutP
           />
 
           {/* Page Content */}
+          <WeChatHealthBanner />
           <SqlHealthBanner />
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-6">
             {children}
